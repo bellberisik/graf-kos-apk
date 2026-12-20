@@ -1,0 +1,15 @@
+{
+  "name": "graf-kos-ke-gedung-apk",
+  "version": "1.0.0",
+  "description": "APK Navigasi Graph Kos ke Gedung - part of the UPI map",
+  "scripts": {
+    "build": "echo 'Static web ready'"
+  },
+  "dependencies": {
+    "@capacitor/core": "^6.0.0",
+    "@capacitor/android": "^6.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.0.0"
+  }
+}
