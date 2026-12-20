@@ -1,4 +1,4 @@
-const CACHE_NAME = "graf-kos-upi-v13";
+const CACHE_NAME = "graf-kos-upi-v15";
 const ASSETS = [
   "./",
   "./index.html",
