@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>Graf Kos ke Gedung — UPI Map</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- Splash Screen -->
+  <div id="splash-screen">
+    <div class="splash-content">
+      <img src="icon-192.png" alt="Logo Aplikasi" class="splash-logo" />
+      <h1 class="splash-title">Graf Kos ke Gedung</h1>
+      <p class="splash-subtitle">part of the UPI map</p>
+    </div>
+  </div>
+
+  <!-- App Container -->
+  <div class="app-shell">
+    <header class="app-header">
+      <div>
+        <h1>Graf Kos ke Gedung</h1>
+        <p class="subtitle">part of the UPI map • 20 Titik &amp; 25 Sisi</p>
+      </div>
+      <span class="badge-offline">Offline Ready</span>
+    </header>
+
+    <main class="main-layout">
+      <!-- Panel Kontrol -->
+      <aside class="control-panel">
+        <div class="form-group">
+          <label for="startNode">Titik Awal</label>
+          <select id="startNode"></select>
+        </div>
+
+        <div class="form-group">
+          <label for="endNode">Titik Tujuan</label>
+          <select id="endNode"></select>
+        </div>
+
+        <div class="form-group">
+          <label for="travelMode">Mode Perjalanan</label>
+          <select id="travelMode">
+            <option value="walk">Jalan Kaki (Semua jalur terbuka)</option>
+            <option value="motor">Motor (Parkir: Gateball / Depan Mesjid)</option>
+            <option value="car">Mobil (Parkir: Depan Gedung Biru)</option>
+          </select>
+        </div>
+
+        <div class="btn-grid">
+          <button id="btnShortest" class="btn primary">Rute Terpendek (Dijkstra)</button>
+          <button id="btnMST" class="btn">MST (Kruskal)</button>
+          <button id="btnBFS" class="btn">BFS</button>
+          <button id="btnDFS" class="btn">DFS</button>
+          <button id="btnEuler" class="btn">Cek Derajat &amp; Euler</button>
+          <button id="btnMatrix" class="btn">Matriks Ketetanggaan</button>
+        </div>
+
+        <div id="infoBox" class="info-box">
+          Pilih titik awal, tujuan, dan mode perjalanan lalu tekan <strong>Rute Terpendek</strong>.
+        </div>
+      </aside>
+
+      <!-- Kanvas Peta Graph -->
+      <section class="canvas-wrapper">
+        <canvas id="graphCanvas"></canvas>
+        <div class="legend">
+          <span><i class="dot start"></i> Awal</span>
+          <span><i class="dot end"></i> Tujuan</span>
+          <span><i class="dot path"></i> Rute Aktif</span>
+          <span><i class="dot gate"></i> Khusus Jalan Kaki</span>
+        </div>
+      </section>
+    </main>
+
+    <!-- Output Algoritma Tambahan -->
+    <section id="outputPanel" class="output-panel hidden">
+      <div class="output-header">
+        <h2 id="outputTitle">Hasil Analisis</h2>
+        <button id="btnCloseOutput" class="btn small">Tutup</button>
+      </div>
+      <div id="outputContent" class="output-content"></div>
+    </section>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
