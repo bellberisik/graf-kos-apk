@@ -28,8 +28,8 @@ const edges = [
   { u: "simpang lia", v: "kos lia sari", w: 18, type: "all" },
   { u: "simpang lia", v: "simpang gateball", w: 95, type: "all" },
   { u: "simpang gateball", v: "kost mulya", w: 175, type: "all" },
-  { u: "simpang gateball", v: "gateball", w: 34, type: "walk" }, // Gerbang Gateball tertutup untuk kendaraan
-  { u: "simpang gateball", v: "depan gedung biru", w: 124, type: "outer" }, // Bypass kendaraan
+  { u: "simpang gateball", v: "gateball", w: 34, type: "walk" },
+  { u: "simpang gateball", v: "depan gedung biru", w: 124, type: "outer" },
   { u: "depan gedung biru", v: "biru gerbang", w: 48, type: "outer" },
   { u: "biru gerbang", v: "gerbang depan mesjid", w: 135, type: "outer" },
   { u: "gateball", v: "tiga", w: 34, type: "walk" },
@@ -47,25 +47,28 @@ const edges = [
   { u: "ukm", v: "tengah", w: 51, type: "walk" },
   { u: "tengah", v: "gerbang depan mesjid", w: 128, type: "walk" },
   { u: "pondok gusgas", v: "gerbang depan mesjid", w: 128, type: "all" },
-  { u: "pondok gusgas", v: "gusgas", w: 59, type: "all" }, // gusgas hanya terhubung ke pondok gusgas
+  { u: "pondok gusgas", v: "gusgas", w: 59, type: "all" },
   { u: "tengah", v: "pintu pinggir", w: 40, type: "walk" }
 ];
 
-// Titik parkir sesuai mode kendaraan
 const PARKING_NODES = {
   car: ["depan gedung biru"],
   motor: ["gateball", "gerbang depan mesjid"]
 };
 
-// State visualisasi
+// State visualisasi & animasi 3D
 let activePathEdges = [];
 let activeNodesHighlight = new Set();
 let activeStart = null;
 let activeEnd = null;
+let routeProgress = 1;
+let routeAnimId = null;
+let orderedRoutePoints = [];
 
 // ===== ELEMEN DOM =====
 const canvas = document.getElementById("graphCanvas");
 const ctx = canvas.getContext("2d");
+const mapStage = document.querySelector(".map-stage");
 const startSelect = document.getElementById("startNode");
 const endSelect = document.getElementById("endNode");
 const modeSelect = document.getElementById("travelMode");
@@ -132,6 +135,41 @@ function dijkstra(start, goal, edgeList) {
   return { path, distance: dist[goal] };
 }
 
+function markPath(path) {
+  for (let i = 0; i < path.length; i++) {
+    activeNodesHighlight.add(path[i]);
+    if (i < path.length - 1) {
+      activePathEdges.push([path[i], path[i + 1]]);
+    }
+  }
+}
+
+function startRouteAnimation(pathNodes) {
+  if (routeAnimId) cancelAnimationFrame(routeAnimId);
+
+  orderedRoutePoints = pathNodes;
+  routeProgress = 0;
+
+  if (mapStage) mapStage.classList.add("tilt-3d");
+
+  const duration = 1600;
+  const startTime = performance.now();
+
+  function animate(now) {
+    const elapsed = now - startTime;
+    const t = Math.min(elapsed / duration, 1);
+    routeProgress = 1 - Math.pow(1 - t, 3);
+    drawGraph();
+
+    if (t < 1) {
+      routeAnimId = requestAnimationFrame(animate);
+    } else {
+      routeAnimId = null;
+    }
+  }
+  routeAnimId = requestAnimationFrame(animate);
+}
+
 function runShortestPath() {
   const start = startSelect.value;
   const end = endSelect.value;
@@ -141,8 +179,10 @@ function runShortestPath() {
   activeEnd = end;
   activePathEdges = [];
   activeNodesHighlight.clear();
+  orderedRoutePoints = [];
 
   if (start === end) {
+    if (mapStage) mapStage.classList.remove("tilt-3d");
     infoBox.innerHTML = `Titik awal dan tujuan sama: <strong>${start}</strong> (0 meter).`;
     drawGraph();
     return;
@@ -156,12 +196,12 @@ function runShortestPath() {
       return;
     }
     markPath(res.path);
+    startRouteAnimation(res.path);
     infoBox.innerHTML =
       `<strong>Rute Jalan Kaki</strong><br>` +
       `Jarak total: <strong>${res.distance} m</strong><br>` +
       `Jalur: ${res.path.join(" → ")}`;
   } else {
-    // Mode kendaraan: rute luar ke parkiran terdekat -> jalan kaki ke tujuan
     const vehicleEdges = getAllowedEdges(mode);
     const walkEdges = getAllowedEdges("walk");
     const parkOptions = PARKING_NODES[mode];
@@ -179,6 +219,7 @@ function runShortestPath() {
     }
 
     if (!best) {
+      if (mapStage) mapStage.classList.remove("tilt-3d");
       infoBox.innerHTML =
         `Akses kendaraan dari <strong>${start}</strong> dibatasi. Gunakan mode <strong>Jalan Kaki</strong>.`;
       drawGraph();
@@ -187,6 +228,9 @@ function runShortestPath() {
 
     markPath(best.leg1.path);
     markPath(best.leg2.path);
+    const fullPath = [...best.leg1.path, ...best.leg2.path.slice(1)];
+    startRouteAnimation(fullPath);
+
     infoBox.innerHTML =
       `<strong>Rute ${mode === "car" ? "Mobil" : "Motor"}</strong> (via jalur luar)<br>` +
       `Parkir di: <strong>${best.park}</strong><br>` +
@@ -195,20 +239,15 @@ function runShortestPath() {
       `Jalur kendaraan: ${best.leg1.path.join(" → ")}<br>` +
       `Lanjut jalan kaki: ${best.leg2.path.join(" → ")}`;
   }
-  drawGraph();
-}
-
-function markPath(path) {
-  for (let i = 0; i < path.length; i++) {
-    activeNodesHighlight.add(path[i]);
-    if (i < path.length - 1) {
-      activePathEdges.push([path[i], path[i + 1]]);
-    }
-  }
 }
 
 // ===== KRUSKAL MST =====
 function runMST() {
+  if (mapStage) mapStage.classList.remove("tilt-3d");
+  if (routeAnimId) cancelAnimationFrame(routeAnimId);
+  orderedRoutePoints = [];
+  routeProgress = 1;
+
   const sorted = [...edges].sort((a, b) => a.w - b.w);
   const parent = {};
   nodes.forEach(n => (parent[n.id] = n.id));
@@ -331,7 +370,7 @@ function showOutput(title, html) {
   outputPanel.classList.remove("hidden");
 }
 
-// ===== GAMBAR KANVAS =====
+// ===== GAMBAR KANVAS & ANIMASI RUTE BIRU 3D =====
 function resizeCanvas() {
   const rect = canvas.getBoundingClientRect();
   canvas.width = rect.width * window.devicePixelRatio;
@@ -354,58 +393,127 @@ function drawGraph() {
     map[n.id] = { x: n.x * w, y: n.y * h };
   });
 
-  // Gambar sisi (edges)
+  // 1. Sisi dasar (edges)
   edges.forEach(e => {
     const a = map[e.u];
     const b = map[e.v];
-    const active = isEdgeActive(e.u, e.v);
 
     ctx.save();
     ctx.beginPath();
     ctx.moveTo(a.x, a.y);
     ctx.lineTo(b.x, b.y);
 
-    if (active) {
-      ctx.strokeStyle = "#38bdf8";
-      ctx.lineWidth = 4;
+    if (isEdgeActive(e.u, e.v) && orderedRoutePoints.length === 0) {
+      ctx.strokeStyle = "#2563eb";
+      ctx.lineWidth = 3.5;
     } else if (e.type === "walk") {
-      ctx.strokeStyle = "rgba(245, 158, 11, 0.55)";
+      ctx.strokeStyle = "rgba(217, 119, 6, 0.7)";
       ctx.setLineDash([5, 4]);
       ctx.lineWidth = 1.8;
     } else {
-      ctx.strokeStyle = "rgba(148, 163, 184, 0.5)";
+      ctx.strokeStyle = "rgba(24, 24, 27, 0.22)";
       ctx.lineWidth = 2.2;
     }
     ctx.stroke();
 
-    // Bobot jarak
     const mx = (a.x + b.x) / 2;
     const my = (a.y + b.y) / 2;
-    ctx.fillStyle = active ? "#e0f2fe" : "#94a3b8";
-    ctx.font = "10px system-ui";
+    ctx.fillStyle = "#52525b";
+    ctx.font = "600 9.5px system-ui";
     ctx.fillText(`${e.w}m`, mx + 3, my - 3);
     ctx.restore();
   });
 
-  // Gambar titik (nodes)
+  // 2. Animasi garis biru 3D untuk Rute Terpendek
+  if (orderedRoutePoints.length >= 2) {
+    const segCount = orderedRoutePoints.length - 1;
+    const totalDraw = segCount * routeProgress;
+    const fullSegs = Math.floor(totalDraw);
+    const partial = totalDraw - fullSegs;
+
+    let headX = map[orderedRoutePoints[0]].x;
+    let headY = map[orderedRoutePoints[0]].y;
+
+    // Bayangan 3D di bawah garis biru
+    ctx.save();
+    ctx.beginPath();
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = "rgba(37, 99, 235, 0.2)";
+    ctx.lineWidth = 10;
+    ctx.moveTo(headX, headY + 6);
+    for (let i = 0; i < fullSegs; i++) {
+      const p = map[orderedRoutePoints[i + 1]];
+      ctx.lineTo(p.x, p.y + 6);
+      headX = p.x;
+      headY = p.y;
+    }
+    if (fullSegs < segCount) {
+      const p1 = map[orderedRoutePoints[fullSegs]];
+      const p2 = map[orderedRoutePoints[fullSegs + 1]];
+      headX = p1.x + (p2.x - p1.x) * partial;
+      headY = p1.y + (p2.y - p1.y) * partial;
+      ctx.lineTo(headX, headY + 6);
+    }
+    ctx.stroke();
+    ctx.restore();
+
+    // Garis biru utama
+    ctx.save();
+    ctx.beginPath();
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = "#2563eb";
+    ctx.lineWidth = 4.5;
+    ctx.moveTo(map[orderedRoutePoints[0]].x, map[orderedRoutePoints[0]].y);
+    for (let i = 0; i < fullSegs; i++) {
+      const p = map[orderedRoutePoints[i + 1]];
+      ctx.lineTo(p.x, p.y);
+    }
+    if (fullSegs < segCount) {
+      ctx.lineTo(headX, headY);
+    }
+    ctx.stroke();
+    ctx.restore();
+
+    // Marker 3D melayang
+    ctx.save();
+    ctx.beginPath();
+    ctx.ellipse(headX, headY + 7, 7, 3.5, 0, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(0, 0, 0, 0.25)";
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.arc(headX, headY - 4, 7, 0, Math.PI * 2);
+    ctx.fillStyle = "#2563eb";
+    ctx.fill();
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = "#ffffff";
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // 3. Titik (nodes)
   nodes.forEach(n => {
     const p = map[n.id];
+    ctx.save();
     ctx.beginPath();
-    ctx.arc(p.x, p.y, 7, 0, Math.PI * 2);
+    ctx.arc(p.x, p.y, 6.5, 0, Math.PI * 2);
 
-    if (n.id === activeStart) ctx.fillStyle = "#10b981";
-    else if (n.id === activeEnd) ctx.fillStyle = "#ef4444";
-    else if (activeNodesHighlight.has(n.id)) ctx.fillStyle = "#38bdf8";
-    else ctx.fillStyle = "#f8fafc";
+    if (n.id === activeStart) ctx.fillStyle = "#16a34a";
+    else if (n.id === activeEnd) ctx.fillStyle = "#dc2626";
+    else if (activeNodesHighlight.has(n.id)) ctx.fillStyle = "#2563eb";
+    else ctx.fillStyle = "#18181b";
 
     ctx.fill();
     ctx.lineWidth = 2;
-    ctx.strokeStyle = "#0f172a";
+    ctx.strokeStyle = "#ffffff";
     ctx.stroke();
 
-    ctx.fillStyle = "#f1f5f9";
-    ctx.font = "600 10.5px system-ui";
+    ctx.fillStyle = "#18181b";
+    ctx.font = "600 10px system-ui";
     ctx.fillText(n.id, p.x + 9, p.y + 3);
+    ctx.restore();
   });
 }
 
@@ -432,6 +540,6 @@ window.addEventListener("load", () => {
   if (!splash) return;
   setTimeout(() => {
     splash.classList.add("hide");
-    setTimeout(() => splash.remove(), 650);
-  }, 2500);
+    setTimeout(() => splash.remove(), 500);
+  }, 2200);
 });
